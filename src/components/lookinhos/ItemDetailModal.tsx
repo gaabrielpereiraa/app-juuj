@@ -1,33 +1,41 @@
 import { Image } from 'expo-image';
-import { useState } from 'react';
-import { Alert, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ComponentProps, useEffect, useRef, useState } from 'react';
+import { ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import {
   useDeleteWardrobeItem,
   useReprocessWardrobeItem,
   useUpdateWardrobeItem,
   wardrobeImageUrl,
 } from '../../hooks/wardrobe';
-import { CATEGORY_LABEL } from '../../lib/lookinhos';
+import { CATEGORY_LABEL, confirmDestructive } from '../../lib/lookinhos';
 import { WARDROBE_CATEGORIES, WardrobeCategory, WardrobeItem } from '../../lib/supabase';
 import DraggableModal from '../DraggableModal';
 
 const FORMALITY = ['Casa', 'Casual', 'Arrumada', 'Chique', 'Gala'];
 
-/** Linha "rótulo | valor" editável; salva quando ela termina de digitar. */
+/** TextInput que salva ao sair do campo. onEndEditing não existe no navegador e fechar a
+ *  gaveta com o campo focado não dispara blur, então também salva ao desmontar. */
+function EditableText({ value, onSave, ...props }: { value: string; onSave: (v: string) => void } & ComponentProps<typeof TextInput>) {
+  const [text, setText] = useState(value);
+  const commit = () => text.trim() !== value && onSave(text.trim());
+  const latest = useRef(commit);
+  latest.current = commit;
+  useEffect(() => () => { latest.current(); }, []);
+  return <TextInput {...props} value={text} onChangeText={setText} onBlur={commit} placeholderTextColor="#9E6B47" />;
+}
+
+/** Linha "rótulo | valor" editável. */
 function Field({ label, value, onSave, multiline }: {
   label: string; value: string; onSave: (v: string) => void; multiline?: boolean;
 }) {
-  const [text, setText] = useState(value);
   return (
     <View className={multiline ? 'gap-1 py-2' : 'flex-row items-center gap-3 py-2'}>
       <Text className={`text-xs font-bold uppercase tracking-wide text-text-secondary ${multiline ? '' : 'w-20'}`}>{label}</Text>
-      <TextInput
-        value={text}
-        onChangeText={setText}
-        onEndEditing={() => text.trim() !== value && onSave(text.trim())}
+      <EditableText
+        value={value}
+        onSave={onSave}
         multiline={multiline}
         placeholder="—"
-        placeholderTextColor="#9E6B47"
         className={`flex-1 text-base text-text-light ${multiline ? 'leading-6' : ''}`}
       />
     </View>
@@ -45,8 +53,8 @@ export default function ItemDetailModal({ item, onClose }: ItemDetailModalProps)
   const remove = useDeleteWardrobeItem();
   // estado zera sozinho ao trocar de peça: os pais renderizam com key={item.id}
   const [showOriginal, setShowOriginal] = useState(false);
-  const [name, setName] = useState(item?.name ?? '');
   const [picking, setPicking] = useState(false);
+  const [note, setNote] = useState('');
 
   if (!item) return <DraggableModal visible={false} onClose={onClose}>{null}</DraggableModal>;
 
@@ -55,16 +63,13 @@ export default function ItemDetailModal({ item, onClose }: ItemDetailModalProps)
   const shownPath = showOriginal || !item.image_path ? item.raw_path : item.image_path;
   const save = (changes: Partial<WardrobeItem>) => update.mutate({ id: item.id, ...changes });
 
-  const retry = (hq: boolean, pick?: WardrobeCategory) => {
-    reprocess.mutate({ id: item.id, hq, pick });
+  const retry = (hq: boolean, pick?: WardrobeCategory, adjust?: string) => {
+    reprocess.mutate({ id: item.id, hq, pick, note: adjust });
     onClose();
   };
 
   const confirmDelete = () =>
-    Alert.alert('Apagar peça?', 'Ela sai do armário e dos looks.', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Apagar', style: 'destructive', onPress: () => { remove.mutate(item); onClose(); } },
-    ]);
+    confirmDestructive('Apagar peça?', 'Ela sai do armário e dos looks.', 'Apagar', () => { remove.mutate(item); onClose(); });
 
   return (
     <DraggableModal visible onClose={onClose}>
@@ -97,12 +102,10 @@ export default function ItemDetailModal({ item, onClose }: ItemDetailModalProps)
           </View>
         )}
 
-        <TextInput
-          value={name}
-          onChangeText={setName}
-          onEndEditing={() => name.trim() && name !== item.name && update.mutate({ id: item.id, name: name.trim() })}
+        <EditableText
+          value={item.name ?? ''}
+          onSave={(v) => v && save({ name: v })}
           placeholder="Nome da peça"
-          placeholderTextColor="#9E6B47"
           className="text-2xl font-bold text-text-light"
         />
 
@@ -130,6 +133,7 @@ export default function ItemDetailModal({ item, onClose }: ItemDetailModalProps)
             value={item.colors?.join(', ') ?? ''}
             onSave={(v) => save({ colors: v.split(',').map((c) => c.trim()).filter(Boolean) })}
           />
+          <Field label="Marca" value={item.brand ?? ''} onSave={(v) => save({ brand: v || null })} />
           <Field label="Material" value={item.material ?? ''} onSave={(v) => save({ material: v || null })} />
           <Field label="Estampa" value={item.pattern ?? ''} onSave={(v) => save({ pattern: v || null })} />
           <View className="gap-2 py-2">
@@ -182,6 +186,30 @@ export default function ItemDetailModal({ item, onClose }: ItemDetailModalProps)
             </TouchableOpacity>
           )}
         </View>
+
+        {/* correção livre pra IA refazer a imagem ("é poliamida lisa, não canelada") */}
+        {!processing && (
+          <View className="gap-2 rounded-2xl bg-card-light p-3 shadow-soft">
+            <Text className="text-sm font-bold text-text-secondary">A imagem ficou diferente da peça?</Text>
+            <TextInput
+              value={note}
+              onChangeText={setNote}
+              multiline
+              maxLength={500}
+              placeholder="Ex: é poliamida lisa e brilhante, não canelada"
+              placeholderTextColor="#9E6B47"
+              className="min-h-[44px] rounded-xl bg-background-light px-3 py-2 text-base text-text-light"
+            />
+            <TouchableOpacity
+              disabled={!note.trim()}
+              onPress={() => retry(false, undefined, note.trim())}
+              className="items-center rounded-xl bg-primary py-2.5"
+              style={{ opacity: note.trim() ? 1 : 0.5 }}
+            >
+              <Text className="font-bold text-white">Refazer com esse ajuste</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* foto com a pessoa vestida pode ter várias peças: deixa escolher qual a IA deveria ter pegado */}
         {!processing && (picking ? (

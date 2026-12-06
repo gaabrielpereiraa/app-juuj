@@ -100,6 +100,7 @@ export interface WardrobeItem {
     image_path: string | null;
     category: WardrobeCategory | null;
     name: string | null;
+    brand: string | null;
     colors: string[] | null;
     pattern: string | null;
     material: string | null;

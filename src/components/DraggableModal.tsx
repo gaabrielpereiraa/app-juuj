@@ -64,22 +64,23 @@ export default function DraggableModal({ visible, onClose, children }: Draggable
           style={{ backgroundColor: 'rgba(0, 0, 0, 0.5)' }}
           onPress={onClose}
         >
-          <GestureDetector gesture={gesture}>
-            <Animated.View
-              style={[animatedStyle, { backgroundColor: '#FFFBF5' }]}
-              className="rounded-t-3xl shadow-2xl pb-6 max-h-[90%]"
-              onStartShouldSetResponder={() => true}
-            >
-              <Pressable onPress={(e) => e.stopPropagation()}>
-                {/* Handle arrastável */}
+          <Animated.View
+            style={[animatedStyle, { backgroundColor: '#FFFBF5' }]}
+            className="rounded-t-3xl shadow-2xl pb-6 max-h-[90%]"
+            onStartShouldSetResponder={() => true}
+          >
+            {/* shrink: limita a altura ao max-h da gaveta, senão um ScrollView filho cresce e não rola */}
+            <Pressable className="shrink" onPress={(e) => e.stopPropagation()}>
+              {/* só o handle arrasta: no corpo inteiro, rolar a lista pra baixo fechava a gaveta */}
+              <GestureDetector gesture={gesture}>
                 <View className="flex h-8 w-full items-center justify-center pt-3 pb-2">
                   <View className="h-1.5 w-12 rounded-full bg-text-light/30" />
                 </View>
+              </GestureDetector>
 
-                {children}
-              </Pressable>
-            </Animated.View>
-          </GestureDetector>
+              {children}
+            </Pressable>
+          </Animated.View>
         </Pressable>
       </KeyboardAvoidingView>
     </Modal>

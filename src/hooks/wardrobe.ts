@@ -33,8 +33,8 @@ export function useWardrobeItems() {
 }
 
 // Dispara a IA sem esperar: a peça aparece como 'processing' e o polling acima pega o resultado.
-function startProcessing(id: string, hq = false, pick?: WardrobeCategory) {
-  supabase.functions.invoke('wardrobe-process', { body: { id, hq, pick } }).catch(() => {
+function startProcessing(id: string, hq = false, pick?: WardrobeCategory, note?: string) {
+  supabase.functions.invoke('wardrobe-process', { body: { id, hq, pick, note } }).catch(() => {
     // a própria function marca status 'error' na linha; nada a fazer aqui
   });
 }
@@ -101,13 +101,14 @@ export function useUpdateWardrobeItem() {
 }
 
 /** "Tentar de novo" (hq = false), "refazer em alta qualidade" (hq = true, modelo Pro)
- *  ou "pegou a peça errada" (pick = categoria certa; refaz tags e imagem focando nela). */
+ *  ou "pegou a peça errada" (pick = categoria certa; refaz tags e imagem focando nela)
+ *  ou "pedir ajuste" (note = correção em texto livre; refaz só a imagem, mantendo as tags dela). */
 export function useReprocessWardrobeItem() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, hq, pick }: { id: string; hq: boolean; pick?: WardrobeCategory }) => {
+    mutationFn: async ({ id, hq, pick, note }: { id: string; hq: boolean; pick?: WardrobeCategory; note?: string }) => {
       await updateWardrobeItem({ id, status: 'processing', error: null });
-      startProcessing(id, hq, pick);
+      startProcessing(id, hq, pick, note);
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: WARDROBE_QUERY_KEY }),
   });

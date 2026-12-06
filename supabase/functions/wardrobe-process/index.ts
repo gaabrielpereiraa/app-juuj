@@ -1,6 +1,7 @@
 // Recebe { id, hq? } de uma peça já inserida com status 'processing' e foto em raw_path.
 // Em paralelo: Gemini gera a imagem de catálogo e Claude Haiku reconhece a peça.
 // hq = true → só refaz a imagem com o modelo Pro (botão "refazer em alta qualidade").
+// note = ajuste pedido por ela → só refaz a imagem, seguindo a correção.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { encodeBase64 } from 'jsr:@std/encoding@1/base64';
 import { generateImage, IMAGE_MODEL, IMAGE_MODEL_HQ } from '../_shared/gemini.ts';
@@ -12,11 +13,17 @@ const DAILY_LIMIT = 60; // ponytail: trava de custo simples, já que a anon key 
 const anthropic = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY')! });
 
 // a foto pode ter a pessoa vestindo várias peças: o Claude escolhe uma e o Gemini isola só ela
-const imagePrompt = (garment: string) => `Product photo for an online clothing catalog.
+const imagePrompt = (garment: string, note?: string) => `Product photo for an online clothing catalog.
 The photo may show several clothes. Extract ONLY this garment: "${garment}". Ignore and remove every other
 piece of clothing, shoes and accessories. Show it alone, front-facing, flat and wrinkle-free, centered,
 fully visible, on a pure white (#FFFFFF) background with a soft natural shadow. No person, no hanger, no props.
-Preserve the garment EXACTLY: same colors, print, texture, buttons, straps, length and details. Do not redesign it.`;
+Preserve the garment EXACTLY: same colors, print, texture, buttons, straps, length and details. Do not redesign it.
+The fabric texture must match the description: do not add ribbing unless it says ribbed ("canelado").${
+  note ? `\nThe owner reviewed a previous attempt and asked for this correction (follow it strictly): "${note}"` : ''}`;
+
+/** Descrição da peça a partir do que está salvo (inclui as correções que ela fez à mão). */
+const describe = (i: Record<string, string | null>) =>
+  [i.name, i.brand && `marca ${i.brand}`, i.material && `tecido: ${i.material}`, i.description].filter(Boolean).join(' — ') || i.category!;
 
 const TAG_SCHEMA = {
   type: 'object',
@@ -27,7 +34,7 @@ const TAG_SCHEMA = {
     name: { type: 'string', description: 'Nome curto em PT-BR, ex: "Regata canelada branca"' },
     colors: { type: 'array', items: { type: 'string' } },
     pattern: { type: 'string', description: 'liso, listrado, floral miúdo...' },
-    material: { type: 'string' },
+    material: { type: 'string', description: 'Só diga "canelado" se as nervuras verticais estiverem nítidas na foto; tecido liso e brilhante costuma ser poliamida/lycra' },
     formality: { type: 'integer', description: '1 = ficar em casa ... 5 = gala' },
     seasons: { type: 'array', items: { type: 'string' } },
     occasions: { type: 'array', items: { type: 'string' } },
@@ -64,15 +71,17 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
 
   // pick = categoria escolhida no "pegou a peça errada?": refaz tags e imagem focando nela
-  const { id, hq = false, pick } = await req.json();
+  // note = ajuste em texto livre ("é poliamida lisa, não canelada"): refaz só a imagem
+  const { id, hq = false, pick, note } = await req.json();
   if (typeof id !== 'string') return json({ error: 'id obrigatório' }, 400);
   if (pick !== undefined && !CATEGORIES.includes(pick)) return json({ error: 'categoria inválida' }, 400);
+  if (note !== undefined && (typeof note !== 'string' || note.length > 500)) return json({ error: 'ajuste inválido' }, 400);
 
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const { count } = await db.from('wardrobe_items').select('id', { count: 'exact', head: true }).gte('created_at', since);
   if ((count ?? 0) > DAILY_LIMIT) return json({ error: 'Limite diário atingido' }, 429);
 
-  const { data: item, error } = await db.from('wardrobe_items').select('raw_path, category, name').eq('id', id).single();
+  const { data: item, error } = await db.from('wardrobe_items').select('*').eq('id', id).single();
   if (error || !item) return json({ error: 'Peça não encontrada' }, 404);
 
   try {
@@ -81,9 +90,10 @@ Deno.serve(async (req) => {
     const photo = encodeBase64(new Uint8Array(await file.arrayBuffer()));
 
     // ponytail: sequencial (tags antes da imagem) custa uns segundos, mas o app já espera via polling
-    const tags = hq && item.category && !pick ? null : await tagGarment(photo, pick); // refazer só a imagem se já tem tags
-    const garment = tags ? `${tags.name} — ${tags.description}` : item.name ?? item.category;
-    const image = await generateImage([{ mimeType: 'image/jpeg', data: photo }], imagePrompt(garment), hq ? IMAGE_MODEL_HQ : IMAGE_MODEL);
+    // refazer/ajustar só a imagem se já tem tags: assim não apaga o que ela corrigiu à mão
+    const tags = (hq || note) && item.category && !pick ? null : await tagGarment(photo, pick);
+    const garment = describe({ ...item, ...(tags ?? {}) });
+    const image = await generateImage([{ mimeType: 'image/jpeg', data: photo }], imagePrompt(garment, note), hq ? IMAGE_MODEL_HQ : IMAGE_MODEL);
 
     // timestamp no nome: o "refazer" gera URL nova e fura o cache de imagem do app
     const imagePath = `clean/${id}-${Date.now()}.png`;

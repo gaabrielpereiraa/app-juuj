@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import GameHeader from '../../components/games/GameHeader';
 import ItemDetailModal from '../../components/lookinhos/ItemDetailModal';
 import TryOnView from '../../components/lookinhos/TryOnView';
 import { useDeleteLook, useSavedLooks, useUpdateLook, useWardrobeItems } from '../../hooks/wardrobe';
+import { confirmDestructive } from '../../lib/lookinhos';
 import { SavedLook, WardrobeItem } from '../../lib/supabase';
 
 function SavedLookCard({ look, itemsById, onPressItem }: {
@@ -18,10 +19,7 @@ function SavedLookCard({ look, itemsById, onPressItem }: {
   const date = new Date(look.created_at).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' });
 
   const confirmRemove = () =>
-    Alert.alert('Tirar dos salvos?', look.title, [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Tirar', style: 'destructive', onPress: () => deleteLook.mutate(look.id) },
-    ]);
+    confirmDestructive('Tirar dos salvos?', look.title, 'Tirar', () => deleteLook.mutate(look.id));
 
   return (
     <View className="gap-2 rounded-2xl bg-card-light p-4 shadow-soft">

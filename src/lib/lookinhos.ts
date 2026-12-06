@@ -1,4 +1,17 @@
+import { Alert, Platform } from 'react-native';
 import type { WardrobeCategory } from './supabase';
+
+/** Alert.alert com botões não faz nada no navegador (react-native-web); lá usa o confirm nativo. */
+export function confirmDestructive(title: string, message: string, okLabel: string, onOk: () => void) {
+  if (Platform.OS === 'web') {
+    if (window.confirm(`${title}\n${message}`)) onOk();
+    return;
+  }
+  Alert.alert(title, message, [
+    { text: 'Cancelar', style: 'cancel' },
+    { text: okLabel, style: 'destructive', onPress: onOk },
+  ]);
+}
 
 // ---------- Resposta da estilista (texto em streaming) ----------
 // Formato combinado com a function wardrobe-stylist:

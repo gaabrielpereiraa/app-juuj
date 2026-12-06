@@ -36,3 +36,6 @@ drop policy if exists "public delete wardrobe" on storage.objects;
 create policy "public read wardrobe" on storage.objects for select using (bucket_id = 'wardrobe'); -- remove() precisa de select
 create policy "public write wardrobe" on storage.objects for insert with check (bucket_id = 'wardrobe');
 create policy "public delete wardrobe" on storage.objects for delete using (bucket_id = 'wardrobe');
+
+-- marca da peça (editável no app, vai pro catálogo da estilista)
+alter table wardrobe_items add column if not exists brand text;

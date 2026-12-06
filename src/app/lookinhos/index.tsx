@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import GameHeader from '../../components/games/GameHeader';
@@ -8,17 +9,31 @@ import GameHubCard from '../../components/games/GameHubCard';
 import AddItemSheet from '../../components/lookinhos/AddItemSheet';
 import ItemDetailModal from '../../components/lookinhos/ItemDetailModal';
 import ItemTile from '../../components/lookinhos/ItemTile';
-import { useSavedLooks, useWardrobeItems } from '../../hooks/wardrobe';
-import { CATEGORY_LABEL } from '../../lib/lookinhos';
+import { useDeleteWardrobeItem, useSavedLooks, useWardrobeItems } from '../../hooks/wardrobe';
+import { CATEGORY_LABEL, confirmDestructive } from '../../lib/lookinhos';
 import { WARDROBE_CATEGORIES, WardrobeCategory } from '../../lib/supabase';
+
+const COLUMNS_KEY = 'lookinhos:columns';
+const COLUMN_OPTIONS = [2, 3, 4];
 
 export default function LookinhosScreen() {
   const router = useRouter();
   const { data: items = [], isLoading } = useWardrobeItems();
   const { data: looks = [] } = useSavedLooks();
+  const remove = useDeleteWardrobeItem();
   const [category, setCategory] = useState<WardrobeCategory | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [menuId, setMenuId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [columns, setColumns] = useState(3);
+
+  useEffect(() => {
+    AsyncStorage.getItem(COLUMNS_KEY).then((v) => v && setColumns(Number(v))).catch(() => {});
+  }, []);
+  const pickColumns = (n: number) => {
+    setColumns(n);
+    AsyncStorage.setItem(COLUMNS_KEY, String(n)).catch(() => {});
+  };
 
   // só mostra chips de categorias que têm peça, na ordem fixa
   const counts = useMemo(() => {
@@ -45,6 +60,22 @@ export default function LookinhosScreen() {
         icon="heart"
         onPress={() => router.push('/lookinhos/salvos')}
       />
+
+      {items.length > 0 && (
+        <View className="flex-row items-center justify-end gap-1">
+          <Ionicons name="grid-outline" size={16} color="#9E6B47" />
+          {COLUMN_OPTIONS.map((n) => (
+            <TouchableOpacity
+              key={n}
+              onPress={() => pickColumns(n)}
+              className={`h-8 w-8 items-center justify-center rounded-full ${columns === n ? 'bg-primary' : 'bg-card-light'}`}
+              accessibilityLabel={`${n} por linha`}
+            >
+              <Text className={`text-sm font-bold ${columns === n ? 'text-white' : 'text-text-secondary'}`}>{n}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
 
       {counts.length > 0 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} className="grow-0" contentContainerClassName="items-center gap-2">
@@ -86,20 +117,52 @@ export default function LookinhosScreen() {
       <GameHeader title="Lookinhos" />
 
       <FlatList
+        key={columns} // FlatList não aceita trocar numColumns sem remontar
         data={visible}
         keyExtractor={(i) => i.id}
-        numColumns={2}
+        numColumns={columns}
+        extraData={menuId}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
         contentContainerClassName="px-4 pb-28"
         columnWrapperClassName="gap-3"
         ItemSeparatorComponent={() => <View className="h-3" />}
         renderItem={({ item }) => (
-          <View className="flex-1" style={{ maxWidth: '50%' }}>
+          <View className="flex-1" style={{ maxWidth: `${100 / columns}%`, zIndex: menuId === item.id ? 10 : 0 }}>
             <ItemTile
               item={item}
+              showName={columns < 4}
               onPress={() => setSelectedId(item.id)}
             />
+            <TouchableOpacity
+              onPress={() => setMenuId(menuId === item.id ? null : item.id)}
+              hitSlop={8}
+              className="absolute right-1.5 top-1.5 h-7 w-7 items-center justify-center rounded-full bg-white/80"
+              accessibilityLabel="Opções da peça"
+            >
+              <Ionicons name="ellipsis-horizontal" size={16} color="#9E6B47" />
+            </TouchableOpacity>
+            {menuId === item.id && (
+              <View className="absolute right-10 top-1.5 overflow-hidden rounded-xl bg-white shadow-lg">
+                <TouchableOpacity
+                  onPress={() => { setMenuId(null); setSelectedId(item.id); }}
+                  className="flex-row items-center gap-2 px-3 py-2"
+                >
+                  <Ionicons name="create-outline" size={16} color="#9E6B47" />
+                  <Text className="text-sm font-bold text-text-light">Editar</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => {
+                    setMenuId(null);
+                    confirmDestructive('Apagar peça?', 'Ela sai do armário e dos looks.', 'Apagar', () => remove.mutate(item));
+                  }}
+                  className="flex-row items-center gap-2 px-3 py-2"
+                >
+                  <Ionicons name="trash-outline" size={16} color="#ef4444" />
+                  <Text className="text-sm font-bold text-red-500">Apagar</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
         )}
       />
