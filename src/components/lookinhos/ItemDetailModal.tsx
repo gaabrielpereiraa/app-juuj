@@ -21,7 +21,18 @@ function EditableText({ value, onSave, ...props }: { value: string; onSave: (v: 
   const latest = useRef(commit);
   latest.current = commit;
   useEffect(() => () => { latest.current(); }, []);
-  return <TextInput {...props} value={text} onChangeText={setText} onBlur={commit} placeholderTextColor="#9E6B47" />;
+  const dirty = text.trim() !== value;
+  return (
+    <View className={props.multiline ? 'gap-2' : 'flex-1 flex-row items-center gap-2'}>
+      <TextInput {...props} value={text} onChangeText={setText} onBlur={commit} placeholderTextColor="#9E6B47" />
+      {/* some sozinho quando o valor salvo volta do servidor */}
+      {dirty && (
+        <TouchableOpacity onPress={commit} className="self-end rounded-full bg-primary px-3 py-1">
+          <Text className="text-xs font-bold text-white">Salvar</Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
 }
 
 /** Linha "rótulo | valor" editável. */
@@ -74,7 +85,8 @@ export default function ItemDetailModal({ item, onClose }: ItemDetailModalProps)
   return (
     <DraggableModal visible onClose={onClose}>
       <ScrollView className="px-6" contentContainerClassName="gap-4 pb-4">
-        <View className="aspect-square w-full items-center justify-center rounded-2xl bg-white shadow-soft">
+        {/* maxWidth: no computador a largura toda deixava a foto com a altura da tela */}
+        <View className="aspect-square w-full items-center justify-center self-center rounded-2xl bg-white shadow-soft" style={{ maxWidth: 420 }}>
           <Image
             source={{ uri: wardrobeImageUrl(shownPath) }}
             style={{ width: '90%', height: '90%' }}
@@ -106,7 +118,7 @@ export default function ItemDetailModal({ item, onClose }: ItemDetailModalProps)
           value={item.name ?? ''}
           onSave={(v) => v && save({ name: v })}
           placeholder="Nome da peça"
-          className="text-2xl font-bold text-text-light"
+          className="flex-1 text-2xl font-bold text-text-light"
         />
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} className="grow-0" contentContainerClassName="items-center gap-2">

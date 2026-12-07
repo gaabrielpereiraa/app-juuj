@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { Dimensions, KeyboardAvoidingView, Modal, Platform, Pressable, View } from 'react-native';
+import { Dimensions, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   runOnJS,
@@ -19,6 +19,7 @@ interface DraggableModalProps {
 export default function DraggableModal({ visible, onClose, children }: DraggableModalProps) {
   const translateY = useSharedValue(0);
   const context = useSharedValue({ y: 0 });
+  const { height: windowHeight } = useWindowDimensions();
 
   const gesture = Gesture.Pan()
     .onStart(() => {
@@ -65,12 +66,13 @@ export default function DraggableModal({ visible, onClose, children }: Draggable
           onPress={onClose}
         >
           <Animated.View
-            style={[animatedStyle, { backgroundColor: '#FFFBF5' }]}
-            className="rounded-t-3xl shadow-2xl pb-6 max-h-[90%]"
+            // altura em px: max-h em % não vale no navegador e a gaveta passava do topo da tela
+            style={[animatedStyle, { backgroundColor: '#FFFBF5', maxHeight: windowHeight * 0.9 }]}
+            className="rounded-t-3xl shadow-2xl pb-6"
             onStartShouldSetResponder={() => true}
           >
-            {/* shrink: limita a altura ao max-h da gaveta, senão um ScrollView filho cresce e não rola */}
-            <Pressable className="shrink" onPress={(e) => e.stopPropagation()}>
+            {/* flexShrink: cabe no maxHeight da gaveta, senão um ScrollView filho cresce e não rola */}
+            <Pressable style={{ flexShrink: 1 }} onPress={(e) => e.stopPropagation()}>
               {/* só o handle arrasta: no corpo inteiro, rolar a lista pra baixo fechava a gaveta */}
               <GestureDetector gesture={gesture}>
                 <View className="flex h-8 w-full items-center justify-center pt-3 pb-2">
