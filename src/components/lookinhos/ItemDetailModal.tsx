@@ -66,13 +66,18 @@ export default function ItemDetailModal({ item, onClose }: ItemDetailModalProps)
   const [showOriginal, setShowOriginal] = useState(false);
   const [picking, setPicking] = useState(false);
   const [note, setNote] = useState('');
+  // mudou nome/material/descrição: a imagem só acompanha se refizer, então destaca o botão
+  const [edited, setEdited] = useState(false);
 
   if (!item) return <DraggableModal visible={false} onClose={onClose}>{null}</DraggableModal>;
 
   const processing = item.status === 'processing';
   const hasGenerated = !!item.image_path && item.image_path !== item.raw_path;
   const shownPath = showOriginal || !item.image_path ? item.raw_path : item.image_path;
-  const save = (changes: Partial<WardrobeItem>) => update.mutate({ id: item.id, ...changes });
+  const save = (changes: Partial<WardrobeItem>) => {
+    update.mutate({ id: item.id, ...changes });
+    setEdited(true);
+  };
 
   const retry = (hq: boolean, pick?: WardrobeCategory, adjust?: string) => {
     reprocess.mutate({ id: item.id, hq, pick, note: adjust });
@@ -175,16 +180,24 @@ export default function ItemDetailModal({ item, onClose }: ItemDetailModalProps)
         {item.status === 'error' && (
           <Text className="text-sm text-red-500">A IA não conseguiu arrumar essa foto. Tenta de novo ou usa a original.</Text>
         )}
+        {edited && !processing && item.status !== 'error' && (
+          <View className="flex-row items-center gap-2 rounded-2xl bg-primary/10 px-4 py-3">
+            <Text className="text-base">👇</Text>
+            <Text className="flex-1 text-sm font-bold text-text-light">
+              Mudanças salvas! Toca em "Refazer imagem" pra foto acompanhar o que você escreveu.
+            </Text>
+          </View>
+        )}
 
         <View className="flex-row gap-3">
           <TouchableOpacity
             disabled={processing}
             onPress={() => retry(item.status !== 'error')}
-            className="min-h-[52px] flex-1 items-center justify-center rounded-2xl bg-button-light px-3 py-3 shadow-soft"
+            className={`min-h-[52px] flex-1 items-center justify-center rounded-2xl px-3 py-3 shadow-soft ${edited ? 'bg-primary' : 'bg-button-light'}`}
             style={{ opacity: processing ? 0.5 : 1 }}
           >
-            <Text className="text-center font-bold text-text-light">
-              {item.status === 'error' ? 'Tentar de novo' : '✨ Refazer caprichado'}
+            <Text className={`text-center font-bold ${edited ? 'text-white' : 'text-text-light'}`}>
+              {item.status === 'error' ? 'Tentar de novo' : '✨ Refazer imagem'}
             </Text>
           </TouchableOpacity>
           {item.image_path !== item.raw_path && (
